@@ -1,0 +1,198 @@
+'use client';
+import { useState, useEffect } from 'react';
+import Link from 'next/link';
+import { FaPlay, FaSpotify } from 'react-icons/fa';
+
+export default function SpotifyPage() {
+  const [query, setQuery] = useState('');
+  const [tracks, setTracks] = useState([]);
+  const [defaultTracks, setDefaultTracks] = useState([]);
+  const [token, setToken] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [currentTrack, setCurrentTrack] = useState(null);
+
+  useEffect(() => {
+    const fetchToken = async () => {
+      const client_id = '6d999935b51349b28eac79b85843fcec';
+      const client_secret = '68b164dcb0274ecfb5cd55d1a64ae6d0';
+      const auth = btoa(`${client_id}:${client_secret}`);
+
+      try {
+        const res = await fetch('https://accounts.spotify.com/api/token', {
+          method: 'POST',
+          headers: {
+            Authorization: `Basic ${auth}`,
+            'Content-Type': 'application/x-www-form-urlencoded',
+          },
+          body: 'grant_type=client_credentials',
+        });
+
+        const data = await res.json();
+        setToken(data.access_token);
+      } catch (error) {
+        console.error('فشل في جلب التوكن:', error);
+      }
+    };
+
+    fetchToken();
+  }, []);
+
+  useEffect(() => {
+    if (!token) return;
+
+    const fetchDefaultTracks = async () => {
+      try {
+        const res = await fetch(
+          'https://api.spotify.com/v1/search?q=top&type=track&limit=12',
+          {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          }
+        );
+        const data = await res.json();
+        setDefaultTracks(data.tracks?.items || []);
+      } catch (error) {
+        console.error('فشل في جلب الأغاني الافتراضية:', error);
+      }
+    };
+
+    fetchDefaultTracks();
+  }, [token]);
+
+  const handleSearch = async () => {
+    if (!query.trim() || !token) return;
+    setLoading(true);
+
+    try {
+      const res = await fetch(
+        `https://api.spotify.com/v1/search?q=${encodeURIComponent(
+          query
+        )}&type=track&limit=12`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      const data = await res.json();
+      setTracks(data.tracks?.items || []);
+    } catch (error) {
+      console.error('Search failed:', error);
+      setTracks([]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const displayedTracks = query.trim() ? tracks : defaultTracks;
+
+  return (
+    <div className="min-h-screen bg-black text-white p-6 pb-32 font-sans">
+      <h1 className="text-4xl font-extrabold mb-10 text-center text-green-500 flex items-center justify-center gap-3">
+        <FaSpotify className="text-green-400 text-4xl" /> Spotify Explorer
+      </h1>
+
+      <div className="flex flex-col sm:flex-row gap-4 mb-8 max-w-2xl mx-auto">
+        <input
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Search for a track or artist..."
+          className="bg-zinc-900  border border-zinc-700 text-white p-4 rounded-lg w-full focus:outline-none focus:ring-2 focus:ring-green-500"
+        />
+        <button
+          onClick={handleSearch}
+          className="bg-green-600 cursor-pointer hover:bg-green-700 transition px-6 py-3 rounded-lg text-white font-semibold"
+        >
+          Search
+        </button>
+      </div>
+
+      {loading ? (
+        <div className="text-center mt-10">
+          <div className="animate-spin rounded-full h-12 w-12 border-t-4 border-green-500 mx-auto mb-4"></div>
+          <p>Loading tracks...</p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">
+          {displayedTracks.map((track) => (
+     <div
+  key={track.id}
+  className="bg-zinc-900 hover:bg-zinc-800 transition transform hover:scale-105 p-4 rounded-xl shadow-xl flex flex-col justify-between group"
+>
+  <img
+    src={track.album.images[0]?.url}
+    alt={track.name}
+    className="w-full h-52 object-cover rounded-xl mb-4"
+  />
+  <div className="flex flex-col gap-2">
+    <h2 className="text-xl font-bold line-clamp-1">{track.name}</h2>
+    <p className="text-sm text-zinc-400">
+      <Link
+        href={`/artist/${track.artists[0].id}`}
+        className="text-green-400 hover:underline"
+      >
+        {track.artists[0].name}
+      </Link>
+    </p>
+
+    {track.preview_url ? (
+      <button
+        onClick={() => setCurrentTrack(track)}
+        className="bg-green-600 hover:bg-green-700 text-white py-2 px-4 rounded-lg flex items-center justify-center gap-2 mt-2"
+      >
+        <FaPlay /> Play Preview
+      </button>
+    ) : (
+      <p className="text-red-400 text-sm mt-2">No preview available</p>
+    )}
+
+    <a
+      href={track.external_urls.spotify}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="text-green-400 text-sm mt-2 hover:underline"
+    >
+      Open in Spotify
+    </a>
+
+    <Link
+      href={`/track/${track.id}`}
+      className="bg-green-700 hover:bg-green-800 text-white py-2 px-4 rounded-lg block text-center mt-2 opacity-0 group-hover:opacity-100 transition duration-300"
+    >
+      Track Analysis
+    </Link>
+  </div>
+</div>
+
+          ))}
+        </div>
+      )}
+
+      {currentTrack && (
+        <div className="fixed bottom-0 left-0 right-0 bg-zinc-950 text-white p-4 border-t border-green-500 flex items-center justify-between z-50">
+          <div className="flex items-center gap-4">
+            <img
+              src={currentTrack.album.images[0]?.url}
+              className="w-14 h-14 rounded-lg"
+              alt={currentTrack.name}
+            />
+            <div>
+              <p className="font-semibold text-lg">{currentTrack.name}</p>
+              <p className="text-sm text-zinc-400">
+                {currentTrack.artists.map((a) => a.name).join(', ')}
+              </p>
+            </div>
+          </div>
+          <audio
+            controls
+            autoPlay
+            src={currentTrack.preview_url}
+            className="w-1/2"
+          />
+        </div>
+      )}
+    </div>
+  );
+}
